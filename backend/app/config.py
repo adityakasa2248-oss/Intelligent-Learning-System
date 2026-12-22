@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import List
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,6 +48,19 @@ class Settings(BaseSettings):
     AI_MAX_GENERATED_PER_SESSION: int = 16
     AI_MAX_GENERATION_RETRIES: int = 2
     AI_SIMILARITY_THRESHOLD: float = 0.58
+
+    @field_validator("DATABASE_URL", "TEST_DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Ensure cloud postgres:// or postgresql:// URLs use SQLAlchemy's psycopg2 driver."""
+        if not isinstance(value, str):
+            return value
+        url = value.strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg2://" + url[len("postgres://"):]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg2://" + url[len("postgresql://"):]
+        return url
 
     @property
     def active_ai_provider(self) -> str:
