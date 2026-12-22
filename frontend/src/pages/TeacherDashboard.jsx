@@ -80,6 +80,7 @@ export default function TeacherDashboard() {
         const match =
           s.full_name.toLowerCase().includes(q) ||
           s.student_code.toLowerCase().includes(q) ||
+          (s.email || "").toLowerCase().includes(q) ||
           s.grade_level.toLowerCase().includes(q);
         if (!match) return false;
       }
@@ -466,7 +467,7 @@ export default function TeacherDashboard() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search name, ID, grade..."
+                  placeholder="Search name, email, ID, grade..."
                   className="input-field pl-9 py-2"
                 />
               </div>
@@ -536,7 +537,15 @@ export default function TeacherDashboard() {
                       <tr key={s.student_id} className="hover:bg-slate-50/70">
                         <td className="py-3 pr-4">
                           <p className="font-semibold text-slate-900">{s.full_name}</p>
-                          <p className="text-xs text-slate-500">{s.student_code}</p>
+                          <p className="text-xs text-slate-500">
+                            {s.student_code}
+                            {s.email ? ` · ${s.email}` : ""}
+                          </p>
+                          {s.registered_at && (
+                            <p className="text-[11px] text-slate-400">
+                              Joined {new Date(s.registered_at).toLocaleDateString()}
+                            </p>
+                          )}
                         </td>
                         <td className="py-3 pr-4 text-slate-600">{s.grade_level}</td>
                         <td className="py-3 pr-4 text-slate-700">{s.completed_assessments}</td>

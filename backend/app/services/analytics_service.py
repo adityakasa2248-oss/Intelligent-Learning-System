@@ -471,8 +471,12 @@ def build_teacher_overview(db: Session) -> dict:
         perf = {
             "student_id": student.id,
             "student_code": student.student_code,
+            "email": student.user.email,
             "full_name": student.user.full_name,
             "grade_level": student.grade_level,
+            "learning_goal": student.learning_goal,
+            "registered_at": student.user.created_at.isoformat() if student.user.created_at else None,
+            "enrolled_subjects_count": len(subjects),
             "completed_assessments": len(s_completed),
             "total_questions_answered": total_q,
             "accuracy_percent": round((total_c / total_q) * 100.0, 1) if total_q > 0 else 0.0,

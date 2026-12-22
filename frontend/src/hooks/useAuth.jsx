@@ -17,6 +17,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   const syncOrFetchProfile = useCallback(async (activeSession, overrides = {}) => {
     if (!activeSession?.access_token) {
@@ -59,11 +60,17 @@ export function AuthProvider({ children }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
       setSession(nextSession);
+      if (event === "PASSWORD_RECOVERY") {
+        setPasswordRecovery(true);
+      }
       if (!nextSession) {
         setUser(null);
+        setPasswordRecovery(false);
+      } else if (event === "SIGNED_IN") {
+        syncOrFetchProfile(nextSession).catch(() => {});
       }
     });
 
@@ -122,6 +129,13 @@ export function AuthProvider({ children }) {
     if (error) throw new Error(error.message);
   };
 
+  const updatePassword = async (newPassword) => {
+    const client = requireSupabase();
+    const { error } = await client.auth.updateUser({ password: newPassword });
+    if (error) throw new Error(error.message);
+    setPasswordRecovery(false);
+  };
+
   const logout = async () => {
     if (supabase) {
       await supabase.auth.signOut();
@@ -138,7 +152,18 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, session, loading, login, register, logout, resetPassword, refreshProfile }}
+      value={{
+        user,
+        session,
+        loading,
+        passwordRecovery,
+        login,
+        register,
+        logout,
+        resetPassword,
+        updatePassword,
+        refreshProfile,
+      }}
     >
       {children}
     </AuthContext.Provider>

@@ -6,22 +6,29 @@ import { useAuth } from "../hooks/useAuth";
 import { extractErrorMessage } from "../services/api";
 
 export default function LoginPage() {
-  const { login, resetPassword } = useAuth();
+  const { login, resetPassword, updatePassword, passwordRecovery } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [resetMode, setResetMode] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  const [passwordUpdated, setPasswordUpdated] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setResetSent(false);
+    setPasswordUpdated(false);
     setSubmitting(true);
     try {
-      if (resetMode) {
+      if (passwordRecovery) {
+        await updatePassword(newPassword);
+        setPasswordUpdated(true);
+        setNewPassword("");
+      } else if (resetMode) {
         await resetPassword(email);
         setResetSent(true);
       } else {
@@ -32,7 +39,9 @@ export default function LoginPage() {
       setError(
         extractErrorMessage(
           err,
-          resetMode
+          passwordRecovery
+            ? "Could not update password. Try requesting a new reset link."
+            : resetMode
             ? "Could not send password reset email."
             : "Unable to sign in. Check your email and password."
         )
@@ -54,16 +63,25 @@ export default function LoginPage() {
       <div className="card w-full max-w-md p-8 space-y-6">
         <div className="text-center">
           <h1 className="text-2xl font-bold text-slate-900">
-            {resetMode ? "Reset password" : "Sign in"}
+            {passwordRecovery ? "Set new password" : resetMode ? "Reset password" : "Sign in"}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {resetMode
+            {passwordRecovery
+              ? "Enter a new password (minimum 8 characters) for your account."
+              : resetMode
               ? "Enter your email and we will send a Supabase password reset link."
               : "Powered by Supabase Auth · Access your student or teacher dashboard."}
           </p>
         </div>
 
         <ErrorAlert message={error} onDismiss={() => setError("")} />
+
+        {passwordUpdated && (
+          <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <span>Password updated successfully! You can now sign in with your new password.</span>
+          </div>
+        )}
 
         {resetSent && (
           <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800">
@@ -73,23 +91,42 @@ export default function LoginPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="email" className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Email address
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="input-field"
-              placeholder="name@school.edu"
-            />
-          </div>
+          {passwordRecovery ? (
+            <div>
+              <label htmlFor="newPassword" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                New password (minimum 8 characters)
+              </label>
+              <input
+                id="newPassword"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="input-field"
+                placeholder="Enter your new password"
+              />
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="email" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Email address
+              </label>
+              <input
+                id="email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="input-field"
+                placeholder="name@school.edu"
+              />
+            </div>
+          )}
 
-          {!resetMode && (
+          {!resetMode && !passwordRecovery && (
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <label htmlFor="password" className="block text-xs font-semibold text-slate-700">
@@ -122,9 +159,13 @@ export default function LoginPage() {
 
           <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5">
             {submitting
-              ? resetMode
+              ? passwordRecovery
+                ? "Updating password..."
+                : resetMode
                 ? "Sending reset link..."
                 : "Signing in..."
+              : passwordRecovery
+              ? "Update password"
               : resetMode
               ? "Send reset link"
               : "Sign in"}

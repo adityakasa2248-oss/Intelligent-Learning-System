@@ -70,6 +70,9 @@ export default function StudentSubjectPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link to="/syllabus" className="btn-secondary py-2 text-xs">
+            View Syllabus
+          </Link>
           <select
             value={maxQuestions}
             onChange={(e) => setMaxQuestions(e.target.value)}
