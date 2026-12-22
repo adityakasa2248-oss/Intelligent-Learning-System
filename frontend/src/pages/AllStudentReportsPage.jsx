@@ -148,6 +148,7 @@ export default function AllStudentReportsPage() {
     return (
       r.full_name.toLowerCase().includes(q) ||
       r.student_code.toLowerCase().includes(q) ||
+      (r.email || "").toLowerCase().includes(q) ||
       r.grade_level.toLowerCase().includes(q)
     );
   });
@@ -205,7 +206,7 @@ export default function AllStudentReportsPage() {
           type="search"
           value={filterQuery}
           onChange={(e) => setFilterQuery(e.target.value)}
-          placeholder="Filter students by name, code, or grade..."
+          placeholder="Filter students by name, email, code, or grade..."
           className="input-field max-w-md"
         />
       </div>

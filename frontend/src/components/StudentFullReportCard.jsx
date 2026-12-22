@@ -15,7 +15,8 @@ export default function StudentFullReportCard({ report, showHeader = true }) {
           <div>
             <h2 className="text-xl font-bold text-slate-900">{report.full_name}</h2>
             <p className="text-xs text-slate-500">
-              {report.student_code} · {report.grade_level} · {report.completed_assessments}{" "}
+              {report.student_code} · {report.email ? `${report.email} · ` : ""}
+              {report.grade_level} · {report.completed_assessments}{" "}
               completed assessment(s) · {report.total_responses} response(s)
             </p>
           </div>
