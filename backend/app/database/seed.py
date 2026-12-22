@@ -24,7 +24,6 @@ from app.database.session import SessionLocal
 from app.models.assessment import StudentMastery
 from app.models.curriculum import AnswerOption, Concept, MisconceptionTag, Question, Subject, Topic
 from app.models.user import Student, Teacher, User, UserRole
-from app.services.security import hash_password
 
 CONCEPTS_DATA = [
     {
@@ -950,50 +949,8 @@ def seed_database(db: Session) -> dict[str, int]:
                     )
                 )
 
-    # 7. Optional environment-configured accounts (no hardcoded passwords!)
-    settings = get_settings()
-    if settings.SEED_TEACHER_EMAIL and settings.SEED_TEACHER_PASSWORD:
-        email = settings.SEED_TEACHER_EMAIL.strip().lower()
-        if not db.query(User).filter_by(email=email).first():
-            user = User(
-                email=email,
-                password_hash=hash_password(settings.SEED_TEACHER_PASSWORD),
-                full_name="Demo Teacher",
-                role=UserRole.TEACHER,
-                consent_given=True,
-                consent_at=datetime.now(timezone.utc),
-            )
-            db.add(user)
-            db.flush()
-            db.add(Teacher(user_id=user.id, employee_code="TCH-001", department="Mathematics"))
-            counts["users"] += 1
-
-    if settings.SEED_STUDENT_EMAIL and settings.SEED_STUDENT_PASSWORD:
-        email = settings.SEED_STUDENT_EMAIL.strip().lower()
-        if not db.query(User).filter_by(email=email).first():
-            user = User(
-                email=email,
-                password_hash=hash_password(settings.SEED_STUDENT_PASSWORD),
-                full_name="Demo Student",
-                role=UserRole.STUDENT,
-                consent_given=True,
-                consent_at=datetime.now(timezone.utc),
-            )
-            db.add(user)
-            db.flush()
-            student = Student(user_id=user.id, student_code="STU-001", grade_level="Grade 7")
-            db.add(student)
-            db.flush()
-            for concept in concept_by_code.values():
-                db.add(
-                    StudentMastery(
-                        student_id=student.id,
-                        concept_id=concept.id,
-                        mastery_probability=concept.p_l0,
-                    )
-                )
-            counts["users"] += 1
-
+    # 7. User accounts are now managed exclusively through Supabase Auth (/auth/sync).
+    # Create users via the app's registration screen or Supabase Dashboard -> Authentication.
     db.commit()
     return counts
 

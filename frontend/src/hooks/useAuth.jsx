@@ -1,50 +1,132 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { authAPI, tokenStorage } from "../services/api";
+import { authAPI } from "../services/api";
+import { isSupabaseConfigured, supabase } from "../services/supabase";
 
 const AuthContext = createContext(null);
 
+function requireSupabase() {
+  if (!supabase || !isSupabaseConfigured) {
+    throw new Error(
+      "Supabase Auth is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY."
+    );
+  }
+  return supabase;
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const loadCurrentUser = useCallback(async () => {
-    const token = tokenStorage.get();
-    if (!token) {
+  const syncOrFetchProfile = useCallback(async (activeSession, overrides = {}) => {
+    if (!activeSession?.access_token) {
       setUser(null);
-      setLoading(false);
-      return;
+      return null;
     }
     try {
       const profile = await authAPI.me();
       setUser(profile);
+      return profile;
     } catch {
-      tokenStorage.clear();
-      setUser(null);
-    } finally {
-      setLoading(false);
+      const synced = await authAPI.syncProfile(overrides);
+      setUser(synced);
+      return synced;
     }
   }, []);
 
   useEffect(() => {
-    loadCurrentUser();
-  }, [loadCurrentUser]);
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+
+    supabase.auth.getSession().then(async ({ data: { session: initialSession } }) => {
+      if (!active) return;
+      setSession(initialSession);
+      if (initialSession) {
+        try {
+          await syncOrFetchProfile(initialSession);
+        } catch {
+          setUser(null);
+        }
+      } else {
+        setUser(null);
+      }
+      if (active) setLoading(false);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      setSession(nextSession);
+      if (!nextSession) {
+        setUser(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [syncOrFetchProfile]);
 
   const login = async (email, password) => {
-    const data = await authAPI.login({ email, password });
-    tokenStorage.set(data.access_token);
-    setUser(data.user);
-    return data.user;
+    const client = requireSupabase();
+    const { data, error } = await client.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+    if (error) throw new Error(error.message);
+    setSession(data.session);
+    return syncOrFetchProfile(data.session);
   };
 
   const register = async (payload) => {
-    const data = await authAPI.register(payload);
-    tokenStorage.set(data.access_token);
-    setUser(data.user);
-    return data.user;
+    const client = requireSupabase();
+    const email = payload.email.trim().toLowerCase();
+    const metadata = {
+      full_name: payload.full_name.trim(),
+      role: payload.role,
+      grade_level: payload.grade_level?.trim() || "Grade 6-8",
+      learning_goal: payload.learning_goal?.trim() || "",
+      department: payload.department?.trim() || "Mathematics",
+      consent_given: Boolean(payload.consent_given),
+    };
+
+    const { data, error } = await client.auth.signUp({
+      email,
+      password: payload.password,
+      options: { data: metadata },
+    });
+    if (error) throw new Error(error.message);
+
+    // If email confirmation is required, Supabase returns user with session=null
+    if (!data.session) {
+      return { user: null, needsEmailConfirmation: true, email };
+    }
+
+    setSession(data.session);
+    const profile = await authAPI.syncProfile(metadata);
+    setUser(profile);
+    return { user: profile, needsEmailConfirmation: false, email };
   };
 
-  const logout = () => {
-    tokenStorage.clear();
+  const resetPassword = async (email) => {
+    const client = requireSupabase();
+    const { error } = await client.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: `${window.location.origin}/login`,
+    });
+    if (error) throw new Error(error.message);
+  };
+
+  const logout = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setSession(null);
     setUser(null);
   };
 
@@ -55,7 +137,9 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshProfile }}>
+    <AuthContext.Provider
+      value={{ user, session, loading, login, register, logout, resetPassword, refreshProfile }}
+    >
       {children}
     </AuthContext.Provider>
   );

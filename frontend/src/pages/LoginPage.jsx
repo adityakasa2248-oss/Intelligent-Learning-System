@@ -1,4 +1,4 @@
-import { Brain } from "lucide-react";
+import { Brain, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import ErrorAlert from "../components/ErrorAlert";
@@ -6,22 +6,37 @@ import { useAuth } from "../hooks/useAuth";
 import { extractErrorMessage } from "../services/api";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, resetPassword } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [resetMode, setResetMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setResetSent(false);
     setSubmitting(true);
     try {
-      const user = await login(email, password);
-      navigate(user.role === "teacher" ? "/teacher" : "/student", { replace: true });
+      if (resetMode) {
+        await resetPassword(email);
+        setResetSent(true);
+      } else {
+        const user = await login(email, password);
+        navigate(user?.role === "teacher" ? "/teacher" : "/student", { replace: true });
+      }
     } catch (err) {
-      setError(extractErrorMessage(err, "Unable to sign in. Check your email and password."));
+      setError(
+        extractErrorMessage(
+          err,
+          resetMode
+            ? "Could not send password reset email."
+            : "Unable to sign in. Check your email and password."
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -38,13 +53,24 @@ export default function LoginPage() {
 
       <div className="card w-full max-w-md p-8 space-y-6">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-slate-900">Sign in</h1>
+          <h1 className="text-2xl font-bold text-slate-900">
+            {resetMode ? "Reset password" : "Sign in"}
+          </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Access your student assessment or teacher analytics dashboard.
+            {resetMode
+              ? "Enter your email and we will send a Supabase password reset link."
+              : "Powered by Supabase Auth · Access your student or teacher dashboard."}
           </p>
         </div>
 
         <ErrorAlert message={error} onDismiss={() => setError("")} />
+
+        {resetSent && (
+          <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <span>Password reset email sent to <strong>{email}</strong>. Check your inbox.</span>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -62,33 +88,76 @@ export default function LoginPage() {
               placeholder="name@school.edu"
             />
           </div>
-          <div>
-            <label htmlFor="password" className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="input-field"
-              placeholder="Enter your password"
-            />
-          </div>
+
+          {!resetMode && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label htmlFor="password" className="block text-xs font-semibold text-slate-700">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetMode(true);
+                    setError("");
+                    setResetSent(false);
+                  }}
+                  className="text-xs font-medium text-blue-600 hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <input
+                id="password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input-field"
+                placeholder="Enter your password"
+              />
+            </div>
+          )}
 
           <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5">
-            {submitting ? "Signing in..." : "Sign in"}
+            {submitting
+              ? resetMode
+                ? "Sending reset link..."
+                : "Signing in..."
+              : resetMode
+              ? "Send reset link"
+              : "Sign in"}
           </button>
         </form>
 
-        <p className="text-center text-sm text-slate-600">
-          Don&apos;t have an account?{" "}
-          <Link to="/register" className="font-semibold text-blue-600 hover:underline">
-            Register here
-          </Link>
-        </p>
+        <div className="space-y-2 text-center text-sm text-slate-600">
+          {resetMode ? (
+            <button
+              type="button"
+              onClick={() => {
+                setResetMode(false);
+                setError("");
+                setResetSent(false);
+              }}
+              className="font-semibold text-blue-600 hover:underline"
+            >
+              Back to sign in
+            </button>
+          ) : (
+            <p>
+              Don&apos;t have an account?{" "}
+              <Link to="/register" className="font-semibold text-blue-600 hover:underline">
+                Register here
+              </Link>
+            </p>
+          )}
+          <p className="text-xs text-slate-500">
+            <Link to="/syllabus" className="hover:text-blue-600 hover:underline">
+              Browse Grades 5–10 Syllabus →
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

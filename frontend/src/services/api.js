@@ -1,13 +1,7 @@
 import axios from "axios";
+import { supabase } from "./supabase";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
-const TOKEN_KEY = "ps4_access_token";
-
-export const tokenStorage = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (token) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-};
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -17,10 +11,14 @@ const api = axios.create({
   },
 });
 
-api.interceptors.request.use((config) => {
-  const token = tokenStorage.get();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+api.interceptors.request.use(async (config) => {
+  if (supabase) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      config.headers.Authorization = `Bearer ${session.access_token}`;
+    }
   }
   return config;
 });
@@ -32,16 +30,20 @@ export function extractErrorMessage(err, fallback = "Something went wrong. Pleas
     if (Array.isArray(detail)) return detail.map((d) => d.msg).join(", ");
   }
   if (err?.message === "Network Error") {
-    return "Cannot reach the backend API server. Verify FastAPI is running on port 8000.";
+    return "Cannot reach the backend API server. Verify FastAPI is running and configured.";
   }
+  if (err?.message) return err.message;
   return fallback;
 }
 
 export const authAPI = {
-  register: (payload) => api.post("/auth/register", payload).then((r) => r.data),
-  login: (payload) => api.post("/auth/login", payload).then((r) => r.data),
+  syncProfile: (payload = {}) => api.post("/auth/sync", payload).then((r) => r.data),
   me: () => api.get("/auth/me").then((r) => r.data),
   updateMe: (payload) => api.patch("/auth/me", payload).then((r) => r.data),
+};
+
+export const syllabusAPI = {
+  get: (params = {}) => api.get("/syllabus", { params }).then((r) => r.data),
 };
 
 export const studentAPI = {

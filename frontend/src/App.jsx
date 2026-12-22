@@ -13,6 +13,7 @@ import StudentDashboard from "./pages/StudentDashboard";
 import StudentDetailPage from "./pages/StudentDetailPage";
 import StudentProfilePage from "./pages/StudentProfilePage";
 import StudentSubjectPage from "./pages/StudentSubjectPage";
+import SyllabusPage from "./pages/SyllabusPage";
 import TeacherDashboard from "./pages/TeacherDashboard";
 import TeacherQuestionsPage from "./pages/TeacherQuestionsPage";
 
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/syllabus" element={<SyllabusPage />} />
 
           {/* Student routes */}
           <Route

@@ -1,25 +1,18 @@
-"""Authentication and user profile Pydantic schemas."""
+"""Authentication and user profile Pydantic schemas (Supabase Auth)."""
 
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class RegisterRequest(BaseModel):
-    email: EmailStr
-    password: str = Field(..., min_length=8, max_length=128)
-    full_name: str = Field(..., min_length=2, max_length=150)
-    role: Literal["student", "teacher"] = "student"
-    grade_level: str = Field(default="Grade 6-8", max_length=50)
+class ProfileSyncRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    role: Literal["student", "teacher"] | None = None
+    grade_level: str | None = Field(default=None, max_length=50)
     learning_goal: str | None = Field(default=None, max_length=255)
-    department: str = Field(default="Mathematics", max_length=100)
-    consent_given: bool = Field(..., description="Explicit consent for diagnostic analytics storage.")
-
-
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str = Field(..., min_length=1, max_length=128)
+    department: str | None = Field(default=None, max_length=100)
+    consent_given: bool | None = None
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -32,6 +25,7 @@ class UserProfileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    supabase_uid: str | None = None
     email: str
     full_name: str
     role: str
@@ -45,10 +39,3 @@ class UserProfileResponse(BaseModel):
     teacher_id: int | None = None
     employee_code: str | None = None
     department: str | None = None
-
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    expires_in: int
-    user: UserProfileResponse

@@ -115,6 +115,7 @@ def import_all_pdf_banks(db: Session, approval_status: str = "approved") -> dict
                 concept_id=concept.id,
                 prompt=prompt.strip(),
                 difficulty=difficulty,
+                grade_level=grade,
                 p_guess=p_guess,
                 p_slip=p_slip,
                 explanation=explanation,

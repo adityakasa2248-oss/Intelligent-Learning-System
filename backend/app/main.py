@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import assessments, auth, evaluation, subjects, teacher
+from app.api import assessments, auth, evaluation, subjects, syllabus, teacher
 from app.config import get_settings
 from app.database.session import SessionLocal
 
@@ -63,6 +63,7 @@ def health_check() -> dict:
 
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(subjects.router, prefix=settings.API_V1_PREFIX)
+app.include_router(syllabus.router, prefix=settings.API_V1_PREFIX)
 app.include_router(assessments.router, prefix=settings.API_V1_PREFIX)
 app.include_router(teacher.router, prefix=settings.API_V1_PREFIX)
 app.include_router(evaluation.router, prefix=settings.API_V1_PREFIX)

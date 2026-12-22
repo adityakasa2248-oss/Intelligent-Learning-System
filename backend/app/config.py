@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg2://ps4_user:ps4_dev_password@localhost:5432/ps4_learning"
     TEST_DATABASE_URL: str = ""
 
+    # Supabase Auth configuration
+    SUPABASE_URL: str = ""
+    SUPABASE_ANON_KEY: str = ""
+    SUPABASE_JWT_SECRET: str = ""
+
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120

@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Brain, CheckSquare, FileText, LogOut, Menu, User, X } from "lucide-react";
+import { BarChart3, BookOpen, Brain, CheckSquare, FileText, GraduationCap, LogOut, Menu, User, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -13,6 +13,7 @@ export default function Layout({ children }) {
     user?.role === "teacher"
       ? [
           { to: "/teacher", label: "Dashboard", icon: BarChart3 },
+          { to: "/syllabus", label: "Syllabus", icon: GraduationCap },
           { to: "/teacher/questions", label: "Question Bank", icon: CheckSquare },
           { to: "/teacher/reports", label: "Full Reports", icon: FileText },
           { to: "/teacher/evaluation", label: "Simulation", icon: Brain },
@@ -20,6 +21,7 @@ export default function Layout({ children }) {
       : user?.role === "student"
       ? [
           { to: "/student", label: "Dashboard", icon: BookOpen },
+          { to: "/syllabus", label: "Syllabus", icon: GraduationCap },
           { to: "/student/profile", label: "Profile", icon: User },
         ]
       : [];

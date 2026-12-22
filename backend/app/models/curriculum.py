@@ -115,6 +115,7 @@ class Question(Base):
     )
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     difficulty: Mapped[int] = mapped_column(Integer, nullable=False, default=1)  # 1=easy, 2=medium, 3=hard
+    grade_level: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     p_guess: Mapped[float] = mapped_column(Float, nullable=False, default=0.20)
     p_slip: Mapped[float] = mapped_column(Float, nullable=False, default=0.10)
     explanation: Mapped[str] = mapped_column(Text, default="", nullable=False)
