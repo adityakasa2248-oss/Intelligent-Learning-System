@@ -24,7 +24,6 @@ import Spinner from "../components/Spinner";
 import StatCard from "../components/StatCard";
 import { useAuth } from "../hooks/useAuth";
 import { extractErrorMessage, studentAPI, syllabusAPI } from "../services/api";
-import { supabase } from "../services/supabase";
 
 const SUBJECT_ICONS = {
   MATH: Calculator,
@@ -187,7 +186,7 @@ function PublicShell({ children }) {
       <footer className="border-t border-slate-200 bg-white py-4">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-slate-500 sm:px-6 lg:px-8">
           <span>PS-4 Intelligent Learning System · Grades 5–10 Curriculum</span>
-          <span>Powered by Supabase PostgreSQL &amp; Supabase Auth</span>
+          <span>Adaptive Learning Engine · BKT · EIG · Misconception Detection</span>
         </div>
       </footer>
     </div>
@@ -217,16 +216,6 @@ export default function SyllabusPage() {
       setRawData(res);
       setDataSource("api");
     } catch (apiErr) {
-      // Fall back to read-only aggregate RPC directly from Supabase if backend API is unavailable
-      if (supabase) {
-        const { data: rpcData, error: rpcErr } = await supabase.rpc("get_syllabus_overview");
-        if (!rpcErr && rpcData) {
-          setRawData(rpcData);
-          setDataSource("supabase");
-          setLoading(false);
-          return;
-        }
-      }
       setError(extractErrorMessage(apiErr, "Unable to load syllabus right now."));
     } finally {
       setLoading(false);
@@ -333,8 +322,6 @@ export default function SyllabusPage() {
               subtitle={
                 rawData.summary.personalized
                   ? "Showing your live mastery"
-                  : dataSource === "supabase"
-                  ? "Live from Supabase"
                   : "Sign in to track mastery"
               }
               accent="amber"

@@ -1,16 +1,23 @@
-"""Authentication profile sync & management endpoints powered by Supabase Auth."""
+"""Simple authentication endpoints (username or email + password, no email link required)."""
 
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_supabase_identity
+from app.api.deps import get_current_user
 from app.database.session import get_db
 from app.models.user import Student, Teacher, User, UserRole
-from app.schemas.auth import ProfileSyncRequest, ProfileUpdateRequest, UserProfileResponse
+from app.schemas.auth import (
+    LoginRequest,
+    ProfileUpdateRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserProfileResponse,
+)
 from app.services.assessment_service import ensure_student_mastery_records
+from app.services.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -18,7 +25,6 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 def _serialize_user(user: User) -> UserProfileResponse:
     return UserProfileResponse(
         id=user.id,
-        supabase_uid=str(user.supabase_uid) if user.supabase_uid else None,
         email=user.email,
         full_name=user.full_name,
         role=user.role.value,
@@ -35,76 +41,36 @@ def _serialize_user(user: User) -> UserProfileResponse:
     )
 
 
-@router.post("/sync", response_model=UserProfileResponse)
-def sync_profile(
-    payload: ProfileSyncRequest = ProfileSyncRequest(),
-    identity: dict = Depends(get_supabase_identity),
-    db: Session = Depends(get_db),
-) -> UserProfileResponse:
-    """Ensure a local profile row (User + Student/Teacher + mastery) exists for a Supabase Auth user.
+def _normalize_identifier(value: str) -> str:
+    return value.strip().lower()
 
-    Idempotent: safe to call right after signUp or on every signInWithPassword.
-    Reads initial profile metadata from Supabase user_metadata (with optional payload defaults).
-    """
-    supabase_uid = identity["sub"]
-    email = (identity.get("email") or "").strip().lower()
-    meta = identity.get("user_metadata") or {}
 
-    if not email:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Supabase user account must have an email address.",
-        )
-
-    user = (
-        db.query(User)
-        .options(joinedload(User.student_profile), joinedload(User.teacher_profile))
-        .filter(User.supabase_uid == supabase_uid)
-        .first()
-    )
-    if not user:
-        user = (
-            db.query(User)
-            .options(joinedload(User.student_profile), joinedload(User.teacher_profile))
-            .filter(User.email == email)
-            .first()
-        )
-        if user and not user.supabase_uid:
-            user.supabase_uid = supabase_uid
-
-    if user:
-        if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="This user account is inactive.",
-            )
-        if user.role == UserRole.STUDENT and user.student_profile:
-            ensure_student_mastery_records(db, user.student_profile.id)
-        db.commit()
-        db.refresh(user)
-        return _serialize_user(user)
-
-    raw_role = (payload.role or meta.get("role") or "student").strip().lower()
-    if raw_role not in ("student", "teacher"):
-        raw_role = "student"
-    role_enum = UserRole(raw_role)
-
-    full_name = (
-        (payload.full_name or meta.get("full_name") or email.split("@")[0]).strip()
-    )[:150]
-    consent_given = bool(
-        payload.consent_given if payload.consent_given is not None else meta.get("consent_given", True)
-    )
-    if not consent_given:
+@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    """Register immediately with any username or email and password (no email confirmation)."""
+    if not payload.consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Explicit consent to store learning diagnostic data is required to register.",
         )
 
+    identifier = _normalize_identifier(payload.email)
+    if not identifier:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a username or email.",
+        )
+    if db.query(User).filter(User.email == identifier).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this username or email already exists.",
+        )
+
+    role_enum = UserRole(payload.role)
     user = User(
-        supabase_uid=supabase_uid,
-        email=email,
-        full_name=full_name,
+        email=identifier,
+        password_hash=hash_password(payload.password),
+        full_name=payload.full_name.strip(),
         role=role_enum,
         is_active=True,
         consent_given=True,
@@ -114,31 +80,52 @@ def sync_profile(
     db.flush()
 
     if role_enum == UserRole.STUDENT:
-        grade_level = (payload.grade_level or meta.get("grade_level") or "Grade 6-8").strip()[:50]
-        learning_goal_raw = payload.learning_goal or meta.get("learning_goal")
-        learning_goal = str(learning_goal_raw).strip()[:255] if learning_goal_raw else None
         student = Student(
             user_id=user.id,
             student_code=f"STU-{uuid4().hex[:6].upper()}",
-            grade_level=grade_level,
-            learning_goal=learning_goal,
+            grade_level=(payload.grade_level or "").strip() or "Grade 6-8",
+            learning_goal=payload.learning_goal.strip() if payload.learning_goal else None,
         )
         db.add(student)
         db.flush()
         ensure_student_mastery_records(db, student.id)
     else:
-        department = (payload.department or meta.get("department") or "Mathematics").strip()[:100]
         teacher = Teacher(
             user_id=user.id,
             employee_code=f"TCH-{uuid4().hex[:6].upper()}",
-            department=department,
+            department=(payload.department or "").strip() or "Mathematics",
         )
         db.add(teacher)
         db.flush()
 
     db.commit()
     db.refresh(user)
-    return _serialize_user(user)
+
+    token, expires_in = create_access_token(user.id, user.role.value, user.email)
+    return TokenResponse(
+        access_token=token,
+        expires_in=expires_in,
+        user=_serialize_user(user),
+    )
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    """Authenticate using username or email and password (no email link required)."""
+    identifier = _normalize_identifier(payload.email)
+    user = db.query(User).filter(User.email == identifier, User.is_active.is_(True)).first()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username/email or password.",
+        )
+
+    token, expires_in = create_access_token(user.id, user.role.value, user.email)
+    return TokenResponse(
+        access_token=token,
+        expires_in=expires_in,
+        user=_serialize_user(user),
+    )
 
 
 @router.get("/me", response_model=UserProfileResponse)

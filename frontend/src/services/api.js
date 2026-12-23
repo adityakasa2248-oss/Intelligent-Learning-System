@@ -1,7 +1,32 @@
 import axios from "axios";
-import { supabase } from "./supabase";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+const TOKEN_KEY = "ps4_access_token";
+
+export const tokenStorage = {
+  get: () => {
+    try {
+      return window.localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (token) => {
+    try {
+      if (token) window.localStorage.setItem(TOKEN_KEY, token);
+      else window.localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // Ignore storage errors (private mode, etc.)
+    }
+  },
+  clear: () => {
+    try {
+      window.localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // Ignore
+    }
+  },
+};
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -11,14 +36,10 @@ const api = axios.create({
   },
 });
 
-api.interceptors.request.use(async (config) => {
-  if (supabase) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session?.access_token) {
-      config.headers.Authorization = `Bearer ${session.access_token}`;
-    }
+api.interceptors.request.use((config) => {
+  const token = tokenStorage.get();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
@@ -37,7 +58,8 @@ export function extractErrorMessage(err, fallback = "Something went wrong. Pleas
 }
 
 export const authAPI = {
-  syncProfile: (payload = {}) => api.post("/auth/sync", payload).then((r) => r.data),
+  login: (payload) => api.post("/auth/login", payload).then((r) => r.data),
+  register: (payload) => api.post("/auth/register", payload).then((r) => r.data),
   me: () => api.get("/auth/me").then((r) => r.data),
   updateMe: (payload) => api.patch("/auth/me", payload).then((r) => r.data),
 };
